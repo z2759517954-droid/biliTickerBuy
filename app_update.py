@@ -68,31 +68,45 @@ def select_update(
 
     current = normalize_version(current_version)
     candidates: list[tuple[Version, dict[str, Any]]] = []
+    found_release = False
     for release in releases:
-        if release.get("draft"):
+        if not isinstance(release, dict) or release.get("draft"):
+            continue
+        tag = release.get("tag_name")
+        if not isinstance(tag, str):
             continue
         try:
-            release_version = normalize_version(str(release.get("tag_name", "")))
-        except UpdateError:
+            release_version = normalize_version(tag)
+        except (UpdateError, ValueError):
             continue
+        found_release = True
         is_prerelease = bool(release.get("prerelease")) or release_version.is_prerelease
         if channel == UPDATE_CHANNEL_STABLE and is_prerelease:
             continue
         if release_version > current:
             candidates.append((release_version, release))
 
+    if not found_release:
+        raise UpdateError("未取得有效的发布信息，请稍后重试。")
     if not candidates:
         return None
 
     version, release = max(candidates, key=lambda item: item[0])
+    raw_assets = release.get("assets")
+    if not isinstance(raw_assets, (list, tuple)):
+        raw_assets = ()
     assets = tuple(
         {
-            "name": str(asset.get("name") or ""),
-            "browser_download_url": str(asset.get("browser_download_url") or ""),
-            "size": int(asset.get("size") or 0),
+            "name": asset["name"],
+            "browser_download_url": asset["browser_download_url"],
+            "size": asset["size"] if type(asset.get("size")) is int else 0,
         }
-        for asset in release.get("assets") or ()
-        if asset.get("name") and asset.get("browser_download_url")
+        for asset in raw_assets
+        if isinstance(asset, dict)
+        and isinstance(asset.get("name"), str)
+        and asset["name"]
+        and isinstance(asset.get("browser_download_url"), str)
+        and asset["browser_download_url"]
     )
     return ReleaseInfo(
         version=str(version),

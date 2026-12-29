@@ -7,7 +7,7 @@ import gradio as gr
 import loguru
 
 from app_cmd.cli_args import TickerCliArgs
-from app_version import get_app_version
+from app_version import UNKNOWN_VERSION, get_app_version
 from util import get_application_path
 
 
@@ -44,13 +44,14 @@ def ticker_cmd(args: TickerCliArgs):
             ).decode("ascii")
 
     app_version = get_app_version()
+    version_label = "版本未知" if app_version == UNKNOWN_VERSION else f"v{app_version}"
     hide_header = ConfigDB.get("hideHeader")
     if hide_header is None:
         hide_header = False
 
     header = f"""
     <section class="btb-hero">
-        <div class="btb-hero__eyebrow">BiliTickerBuy · v{app_version}</div>
+        <div class="btb-hero__eyebrow">BiliTickerBuy · {version_label}</div>
         <div class="btb-hero__grid">
             <div>
                 <h1>biliTickerBuy</h1>  
@@ -256,7 +257,7 @@ def ticker_cmd(args: TickerCliArgs):
         demo._queue.progress_update_sleep_when_free = 0.1
 
     demo.launch(
-        share=args.share or is_docker,
+        share=args.share,
         inbrowser=not is_docker,
         server_name=args.server_name,
         server_port=args.port,

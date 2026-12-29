@@ -8,27 +8,26 @@ import sys
 
 import tomllib
 
+from packaging.version import Version
 
-def _read_pyproject_version() -> str:
-    candidates = [
-        Path(__file__).resolve().with_name("pyproject.toml"),
-        Path(getattr(sys, "_MEIPASS", "")).resolve() / "pyproject.toml"
-        if getattr(sys, "_MEIPASS", "")
-        else None,
-        Path(sys.executable).resolve().parent / "pyproject.toml",
-        Path.cwd() / "pyproject.toml",
-    ]
-    for candidate in candidates:
-        if candidate and candidate.is_file():
-            with candidate.open("rb") as fh:
-                data = tomllib.load(fh)
-            return str(data["project"]["version"])
-    raise FileNotFoundError("pyproject.toml not found for version fallback")
+UNKNOWN_VERSION = "未知"
 
 
 def get_app_version() -> str:
-    """Return the installed package version, falling back to pyproject.toml."""
+    """Prefer this checkout; never use an unrelated install for a frozen app."""
+    bundle = getattr(sys, "_MEIPASS", None)
+    root = Path(bundle or Path(__file__).resolve().parent)
     try:
-        return version("bilitickerbuy")
-    except PackageNotFoundError:
-        return _read_pyproject_version()
+        with (root / "pyproject.toml").open("rb") as fh:
+            project = tomllib.load(fh)["project"]
+        if project["name"] == "bilitickerbuy" and isinstance(project["version"], str):
+            return str(Version(project["version"]))
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+
+    if bundle or getattr(sys, "frozen", False):
+        return UNKNOWN_VERSION
+    try:
+        return str(Version(version("bilitickerbuy")))
+    except (PackageNotFoundError, ValueError, TypeError):
+        return UNKNOWN_VERSION
